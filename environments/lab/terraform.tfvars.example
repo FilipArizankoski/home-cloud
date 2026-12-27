@@ -1,0 +1,76 @@
+# -----------------------------------------------------------------------------
+# BerlinITServices - lab environment variables (EXAMPLE)
+#
+#   cp terraform.tfvars.example terraform.tfvars   # terraform.tfvars is git-ignored
+#
+# Every <PLACEHOLDER> and every 0 below MUST be replaced. The placeholders are
+# deliberately invalid, so an unedited copy fails validation instead of
+# touching real infrastructure.
+#
+# Secrets do NOT belong in this file. The API token is supplied via:
+#   export PROXMOX_VE_API_TOKEN='<user>@<realm>!<token-id>=<secret>'
+# -----------------------------------------------------------------------------
+
+# --- Proxmox connection ------------------------------------------------------
+proxmox_endpoint = "https://<PROXMOX_HOST_OR_IP>:8006/"
+proxmox_insecure = false # keep false; see README "TLS"
+
+# --- Placement and template --------------------------------------------------
+node_name      = "<PROXMOX_NODE_NAME>" # exact node name as shown in the Proxmox UI
+template_vm_id = 0                     # VM ID of the existing Debian cloud-init TEMPLATE
+# template_node_name = "<NODE_HOLDING_TEMPLATE>" # only if the template is on another node
+
+cloud_init_datastore_id = "<DATASTORE_ID>" # e.g. the storage holding VM disks
+# clone_datastore_id    = "<DATASTORE_ID>" # optional; default = template's datastore
+
+# --- VM identity -------------------------------------------------------------
+# Reserve a VM ID block that no manually managed VM uses, then pick an UNUSED ID
+# inside it. Check first:  pvesh get /cluster/resources --type vm
+lab_vm_id_range = {
+  min = 0 # <RESERVED_RANGE_START>
+  max = 0 # <RESERVED_RANGE_END>
+}
+vm_id   = 0 # <UNUSED_VM_ID within lab_vm_id_range>
+vm_name = "<lowercase-hostname>"
+# pool_id = "<EXISTING_POOL>" # only with the pool-scoped token setup (README)
+# vm_tags = ["test"]
+
+# --- Sizing ------------------------------------------------------------------
+cpu_cores = 2
+memory_mb = 2048
+
+# Optional: grow the cloned boot disk. Read modules/proxmox-vm/README.md first:
+# unspecified disk attributes are reset to provider defaults.
+# disk = {
+#   interface    = "scsi0"            # must match the template's boot disk
+#   datastore_id = "<DATASTORE_ID>"   # must match where the cloned disk lives
+#   size_gb      = 20                 # can only grow
+#   discard      = "on"               # match the template
+#   iothread     = true               # match the template
+#   ssd          = true               # match the template
+# }
+
+# Only true if qemu-guest-agent is installed AND enabled in the template.
+agent_enabled = false
+
+# --- Network -----------------------------------------------------------------
+network_bridge = "<EXISTING_BRIDGE>" # e.g. the bridge your LAN is on
+network_model  = "virtio"
+# network_vlan_id = <VLAN_ID>        # only if the bridge is VLAN-aware
+
+# DHCP (default) ...
+ipv4_address = "dhcp"
+ipv4_gateway = null
+
+# ... or static (192.0.2.0/24 is a documentation range - replace it):
+# ipv4_address = "192.0.2.50/24"
+# ipv4_gateway = "192.0.2.1"
+
+# dns_servers = ["<DNS_SERVER_IP>"]
+# dns_domain  = "<search.domain>"
+
+# --- Cloud-init access ---------------------------------------------------------
+# ci_user = "<admin-user>"  # default: image user 'debian'
+ssh_public_keys = [
+  "<PASTE_YOUR_SSH_PUBLIC_KEY e.g. contents of ~/.ssh/id_ed25519.pub>",
+]

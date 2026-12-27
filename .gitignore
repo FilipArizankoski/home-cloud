@@ -1,0 +1,45 @@
+# --- OpenTofu / Terraform ---------------------------------------------------
+# Provider plugins and module cache (re-created by `tofu init`).
+.terraform/
+
+# State files contain resource details and can contain secrets. Never commit.
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+.terraform.tfstate.lock.info
+
+# Saved plan files can contain sensitive values. Never commit.
+*.tfplan
+*.plan
+tfplan
+
+# Variable files hold environment-specific and potentially sensitive values.
+# Only the *.example templates are committed.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Local override files.
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Crash logs.
+crash.log
+crash.*.log
+
+# NOTE: .terraform.lock.hcl IS committed on purpose (pins provider checksums).
+
+# --- Local secrets / tooling -------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+.direnv/
+.idea/
+.vscode/
+
+# Lock files of reusable modules are only produced by local `tofu test` runs;
+# provider versions are locked by the calling environment.
+modules/**/.terraform.lock.hcl

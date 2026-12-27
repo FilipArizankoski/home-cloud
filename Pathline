@@ -1,0 +1,9 @@
+1. installed proxmox on the machine and connected it locally
+2. added proxmox certificate to trusted
+3. created the proxmox token
+Tested and working. made a shortcut for loading it by typing "lab"
+Manually created deb 13 template
+manually created opensense template
+defined the network structure
+created ssh key to login easily
+created a bunch of boths to make work easier
