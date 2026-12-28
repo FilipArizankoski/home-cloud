@@ -47,28 +47,39 @@ internet
   proxy is forwarded through it to OPNsense.
 - **OPNsense VM** is the router and firewall for the internal networks. It has
   a WAN interface toward the Fritz!Box and one LAN/VLAN interface per network
-  below.
+  below. **All network policies (inter-VLAN rules, internet ingress/egress) are
+  implemented on OPNsense**, not on Proxmox.
 - **Proxmox host** sits behind the Fritz!Box and hosts OPNsense and all
   workloads. The workloads are attached to the VLANs through a VLAN-aware
-  bridge (trunked physical NIC/switch port).
+  bridge (trunked physical NIC/switch port). The Proxmox host itself has an IP
+  address on the **Management VLAN (10)** and on the **Storage VLAN (40)**, and
+  on no other VLAN.
 
 ## VLAN plan
 
 The IDs and subnets below are **proposed placeholders**: confirm them against
 the physical switch, OPNsense configuration and any existing network before
-using them. Gateways (`.1`) live on the OPNsense VM unless noted otherwise.
+using them. Address convention per VLAN:
+
+- **First usable address** in each subnet (`.1`, e.g. `10.10.10.1`) belongs to
+  the **OPNsense VM** and is the VLAN gateway.
+- **Last usable address** in each subnet (`.254`, e.g. `10.10.10.254`) belongs to
+  the **Proxmox host**, on the VLANs where the host has an address (Management
+  and Storage).
 
 | VLAN (proposed) | Name | Subnet (proposed) | Workloads | Exposure |
 |---|---|---|---|---|
 | 10 | Management | `10.10.10.0/24` | Proxmox host, OPNsense LAN, out-of-band admin | Admin clients/VPN only; never from the internet |
 | 20 | Services | `10.10.20.0/24` | Reverse proxy, monitoring, internal services | Reverse proxy only, via inbound 443 from the Fritz!Box |
 | 30 | Application | `10.10.30.0/24` | Nextcloud, Home Assistant, containers | Internal only; published through the reverse proxy |
-| 40 | Storage | `10.10.40.0/24` | Backup services, storage traffic | Internal only; restricted to storage/backup peers |
+| 40 | Storage | `10.10.40.0/24` | Proxmox host, backup services, storage traffic | Internal only; restricted to storage/backup peers |
 | 50 | LLM | `10.10.50.0/24` | Local LLM runtime and model API | Internal only; no direct internet ingress |
 | 60 | Bots | `10.10.60.0/24` | Bots and automation agents | Internal only; outbound egress only as explicitly allowed |
 
 ## Traffic rules (target)
 
+- **All network policies are enforced on OPNsense.** Proxmox does not act as a
+  policy enforcement point; its firewall stays out of the path between VLANs.
 - **Default deny between VLANs.** Only the flows listed here are allowed by
   OPNsense; everything else is dropped and logged.
 - **Internet ingress:** Fritz!Box port forward (443) → OPNsense → reverse proxy
@@ -108,12 +119,13 @@ configured in `environments/lab/terraform.tfvars`.
 
 ## Open questions (need input)
 
-- Final VLAN IDs, subnets, gateways and DHCP/static addressing for each network.
+- Final VLAN IDs and subnets (the `.1`/`.254` split between OPNsense and
+  Proxmox is fixed), and DHCP/static addressing for workloads.
 - Whether the Fritz!Box stays a router or becomes a modem/bridge in front of
   OPNsense.
 - OPNsense VM node, VM ID and NIC mapping (WAN/LAN), and whether it should be
   managed by OpenTofu later.
-- Which physical NIC and switch port trunk the VLANs, and which VLANs need to
-  reach the Proxmox host itself (Management only, or also Storage).
+- Which physical NIC and switch port trunk the VLANs (the Proxmox host itself
+  is reachable on the Management and Storage VLANs only).
 - Per-VLAN DNS resolver/domain and NTP source (likely OPNsense or a service in
   the Services VLAN).
