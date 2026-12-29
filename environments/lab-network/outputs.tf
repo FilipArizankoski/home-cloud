@@ -17,3 +17,17 @@ output "host_vlan_interfaces" {
     }
   }
 }
+
+output "opnsense_vm" {
+  description = "OPNsense VM identity and attachments."
+  value = {
+    vm_id  = proxmox_virtual_environment_vm.opnsense.vm_id
+    name   = proxmox_virtual_environment_vm.opnsense.name
+    node   = proxmox_virtual_environment_vm.opnsense.node_name
+    iso    = local.opnsense_iso
+    wan    = "vmbr0"
+    lan    = local.internal_bridge
+    trunks = local.opnsense_trunks
+    tags   = sort(proxmox_virtual_environment_vm.opnsense.tags)
+  }
+}
