@@ -25,8 +25,13 @@ application, storage, LLM and bots VLANs) is documented in
 - **Environment (`environments/<env>`)** is a root module. It configures the
   provider, pins versions, holds the state, and turns environment variables into
   module inputs.
-- **Existing infrastructure** (nodes, bridges, storage, templates, pools) is only
-  read, never managed.
+- **Network environment (`environments/lab-network`)** manages the internal
+  VLAN-aware bridge `vmbr1` and the Proxmox host VLAN interfaces `vmbr1.10` /
+  `vmbr1.40` (see [network.md](network.md) and
+  [ADR 0004](../decisions/0004-proxmox-network-in-opentofu.md)).
+- **Existing infrastructure** (nodes, the uplink bridge `vmbr0`, storage,
+  templates, pools) is only read, never managed, except the internal VLAN
+  bridge and host VLAN interfaces managed by `environments/lab-network`.
 
 ## Layering for later phases
 

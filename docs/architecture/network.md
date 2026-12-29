@@ -1,10 +1,11 @@
 # Network architecture
 
-> **Status: target design, not yet built.** This page records the planned
-> network topology so that VM placement, VLAN tags and firewall rules stay
-> consistent as the platform grows. The current milestone only clones one test
-> VM onto an existing bridge/VLAN; it does not create the OPNsense VM, bridges,
-> VLANs or any of the workloads below.
+> **Status: Proxmox side implemented, OPNsense side still to build.** The
+> internal VLAN bridge `vmbr1` and the Proxmox host VLAN interfaces are managed
+> by OpenTofu in `environments/lab-network` (see
+> [ADR 0004](../decisions/0004-proxmox-network-in-opentofu.md)). The OPNsense
+> VM exists (VM 100) but is not installed/configured yet, so routing, VLAN
+> gateways, DHCP/DNS and firewall rules below are still target design.
 
 ## Topology
 
@@ -51,15 +52,16 @@ internet
   implemented on OPNsense**, not on Proxmox.
 - **Proxmox host** sits behind the Fritz!Box and hosts OPNsense and all
   workloads. The workloads are attached to the VLANs through a VLAN-aware
-  bridge (trunked physical NIC/switch port). The Proxmox host itself has an IP
-  address on the **Management VLAN (10)** and on the **Storage VLAN (40)**, and
-  on no other VLAN.
+  bridge `vmbr1` (currently virtual, no physical VLAN trunk yet). The Proxmox
+  host itself has an IP address on the **Management VLAN (10)** and on the
+  **Storage VLAN (40)**, and on no other VLAN.
 
 ## VLAN plan
 
-The IDs and subnets below are **proposed placeholders**: confirm them against
-the physical switch, OPNsense configuration and any existing network before
-using them. Address convention per VLAN:
+The IDs and subnets below are the **current lab plan** (originally proposed
+placeholders): confirm them against the physical switch, OPNsense configuration
+and any existing network before extending beyond the virtual bridge. Address
+convention per VLAN:
 
 - **First usable address** in each subnet (`.1`, e.g. `10.10.10.1`) belongs to
   the **OPNsense VM** and is the VLAN gateway.
@@ -75,6 +77,30 @@ using them. Address convention per VLAN:
 | 40 | Storage | `10.10.40.0/24` | Proxmox host, backup services, storage traffic | Internal only; restricted to storage/backup peers |
 | 50 | LLM | `10.10.50.0/24` | Local LLM runtime and model API | Internal only; no direct internet ingress |
 | 60 | Bots | `10.10.60.0/24` | Bots and automation agents | Internal only; outbound egress only as explicitly allowed |
+
+## Proxmox implementation (current)
+
+The Proxmox side is being built on `homelab` (PVE 9.1.1). Configuration
+details:
+
+| Object | Configuration | Managed by |
+|---|---|---|
+| `vmbr0` | Untagged uplink bridge on physical `nic0`; host `192.168.178.155/24`, gateway `192.168.178.1` (Fritz!Box) | Manual (pre-existing) |
+| `vmbr1` | Internal VLAN-aware bridge, ports none, `bridge-vids 10 20 30 40 50 60` | OpenTofu (`environments/lab-network`, imported) |
+| `vmbr1.10` | Proxmox host on Management VLAN 10: `10.10.10.254/24`, no gateway | OpenTofu |
+| `vmbr1.40` | Proxmox host on Storage VLAN 40: `10.10.40.254/24`, no gateway | OpenTofu |
+| OPNsense VM 100 `net0` | WAN on `vmbr0` | Manual (VM not imported) |
+| OPNsense VM 100 `net1` | LAN trunk on `vmbr1`, `trunks=10;20;30;40;50;60` | Manual (VM not imported) |
+
+- Workload VMs attach to `vmbr1` with `network_vlan_id` 10, 20, 30, 40, 50 or
+  60 (see [How this maps to this repository](#how-this-maps-to-this-repository)).
+- Once installed, OPNsense creates one VLAN interface per network on its LAN
+  trunk and takes the `.1` gateway address of each subnet (for example
+  `10.10.10.1` on Management).
+- The host VLAN interfaces intentionally have **no gateway**: the default route
+  stays on `vmbr0` during the transition. Moving the host's management path
+  behind OPNsense is still an open question.
+- `vmbr2` exists but is unused and not managed by OpenTofu.
 
 ## Traffic rules (target)
 
@@ -108,24 +134,30 @@ optionally tags it with a VLAN:
 
 | Module input | Meaning |
 |---|---|
-| `network_bridge` | Existing VLAN-aware Proxmox bridge, for example `vmbr0` |
+| `network_bridge` | Existing VLAN-aware Proxmox bridge, for example `vmbr1` |
 | `network_vlan_id` | VLAN tag from the plan above; `null` means untagged |
 | `network_firewall` | Enables the Proxmox NIC firewall (only effective if the datacenter/VM firewall is enabled) |
 
-The OPNsense VM, bridges, VLANs and firewall rules are infrastructure this
-repository expects to exist (or that will be managed by a future module); it
-never creates or changes them. The lab test VM uses whichever bridge/VLAN is
-configured in `environments/lab/terraform.tfvars`.
+`environments/lab-network` manages the internal VLAN-aware bridge `vmbr1` and
+the host VLAN interfaces `vmbr1.10` / `vmbr1.40` through `bpg/proxmox`
+(`proxmox_network_linux_bridge`, `proxmox_network_linux_vlan`). The OPNsense VM
+(VM 100) and its NIC trunk are managed manually; the OPNsense configuration
+(VLAN interfaces, gateways, DHCP/DNS, firewall rules) is not managed by this
+repository yet. The lab test VM uses whichever bridge/VLAN is configured in
+`environments/lab/terraform.tfvars`.
 
 ## Open questions (need input)
 
-- Final VLAN IDs and subnets (the `.1`/`.254` split between OPNsense and
-  Proxmox is fixed), and DHCP/static addressing for workloads.
+- Final VLAN IDs/subnets for anything beyond the virtual bridge (the
+  `.1`/`.254` split between OPNsense and Proxmox is fixed), and DHCP/static
+  addressing for workloads.
 - Whether the Fritz!Box stays a router or becomes a modem/bridge in front of
   OPNsense.
-- OPNsense VM node, VM ID and NIC mapping (WAN/LAN), and whether it should be
-  managed by OpenTofu later.
-- Which physical NIC and switch port trunk the VLANs (the Proxmox host itself
-  is reachable on the Management and Storage VLANs only).
+- OPNsense installation and configuration on VM 100 (WAN `net0` on `vmbr0`,
+  LAN `net1` trunk on `vmbr1`), and whether the VM should be managed by
+  OpenTofu later.
+- Which physical NIC and switch port trunk the VLANs (currently `vmbr1` is a
+  virtual bridge only), and how the Proxmox host's management/default route
+  moves behind OPNsense on the Management VLAN.
 - Per-VLAN DNS resolver/domain and NTP source (likely OPNsense or a service in
   the Services VLAN).

@@ -1,0 +1,10 @@
+# Network settings for environments/lab-network. Copy to terraform.tfvars
+# (git-ignored). Never put the API token in this file.
+#
+# The token needs the OpenTofuNetwork role (Sys.Modify) on /nodes/<NODE>;
+# see README "Proxmox API token". Also run `lab` (or export
+# PROXMOX_VE_API_TOKEN) before `tofu plan`.
+
+proxmox_endpoint = "https://<PROXMOX_HOST_OR_IP>:8006/"
+proxmox_insecure = false # keep false; see README "TLS"
+node_name        = "<PROXMOX_NODE_NAME>"
