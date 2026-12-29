@@ -1,13 +1,11 @@
 # Network architecture
 
 > **Status: Proxmox side implemented, OPNsense side still to build.** The
-> internal VLAN bridge `vmbr1`, the Proxmox host VLAN interfaces and the
-> OPNsense VM (VM 100) are managed by OpenTofu in `environments/lab-network`
-> (see [ADR 0004](../decisions/0004-proxmox-network-in-opentofu.md) and
-> [ADR 0005](../decisions/0005-opnsense-vm-in-opentofu.md)). The OPNsense VM
-> has a 40 GB blank disk and the OPNsense 26.7 installer ISO attached, but
-> OPNsense is not installed/configured yet; routing, VLAN gateways, DHCP/DNS
-> and firewall rules below are still target design.
+> internal VLAN bridge `vmbr1` and the Proxmox host VLAN interfaces are managed
+> by OpenTofu in `environments/lab-network` (see
+> [ADR 0004](../decisions/0004-proxmox-network-in-opentofu.md)). No OPNsense VM
+> is currently provisioned; routing, VLAN gateways, DHCP/DNS and firewall rules
+> below are still target design.
 
 ## Topology
 
@@ -91,10 +89,10 @@ details:
 | `vmbr1` | Internal VLAN-aware bridge, ports none, `bridge-vids 10 20 30 40 50 60` | OpenTofu (`environments/lab-network`, imported) |
 | `vmbr1.10` | Proxmox host on Management VLAN 10: `10.10.10.254/24`, no gateway | OpenTofu |
 | `vmbr1.40` | Proxmox host on Storage VLAN 40: `10.10.40.254/24`, no gateway | OpenTofu |
-| OPNsense VM 100 | 2 vCPU, 4 GB RAM, 40 GB disk (`scsi0`); installer ISO `local:iso/OPNsense-26.7-dvd-amd64.iso` on `ide2`; tags `opentofu`, `opnsense`; `on_boot = true`, `protection = true`, currently stopped | OpenTofu (`environments/lab-network`); OS install/config manual |
-| OPNsense VM 100 `net0` | WAN on `vmbr0` | OpenTofu |
-| OPNsense VM 100 `net1` | LAN trunk on `vmbr1`, `trunks=10;20;30;40;50;60` (carries all planned VLANs) | OpenTofu |
 
+- No OPNsense VM currently exists (VM 100 was removed). When provisioned, it
+  needs a WAN NIC on `vmbr0` and a LAN trunk NIC on `vmbr1` with
+  `trunks=10;20;30;40;50;60` so all planned VLANs reach it.
 - Workload VMs attach to `vmbr1` with `network_vlan_id` 10, 20, 30, 40, 50 or
   60 (see [How this maps to this repository](#how-this-maps-to-this-repository)).
 - Once installed, OPNsense creates one VLAN interface per network on its LAN
@@ -141,12 +139,11 @@ optionally tags it with a VLAN:
 | `network_vlan_id` | VLAN tag from the plan above; `null` means untagged |
 | `network_firewall` | Enables the Proxmox NIC firewall (only effective if the datacenter/VM firewall is enabled) |
 
-`environments/lab-network` manages the internal VLAN-aware bridge `vmbr1`, the
-host VLAN interfaces `vmbr1.10` / `vmbr1.40` and the OPNsense VM 100 through
-`bpg/proxmox` (`proxmox_network_linux_bridge`, `proxmox_network_linux_vlan`,
-`proxmox_virtual_environment_vm`). The OPNsense OS installation and
-configuration (VLAN interfaces, gateways, DHCP/DNS, firewall rules) remain
-manual and are not managed by this repository yet. The lab test VM uses
+`environments/lab-network` manages the internal VLAN-aware bridge `vmbr1` and
+the host VLAN interfaces `vmbr1.10` / `vmbr1.40` through `bpg/proxmox`
+(`proxmox_network_linux_bridge`, `proxmox_network_linux_vlan`). The OPNsense VM
+and its configuration (VLAN interfaces, gateways, DHCP/DNS, firewall rules) are
+not provisioned or managed by this repository yet. The lab test VM uses
 whichever bridge/VLAN is configured in `environments/lab/terraform.tfvars`.
 
 ## Open questions (need input)
@@ -156,9 +153,9 @@ whichever bridge/VLAN is configured in `environments/lab/terraform.tfvars`.
   addressing for workloads.
 - Whether the Fritz!Box stays a router or becomes a modem/bridge in front of
   OPNsense.
-- OPNsense installation and configuration on VM 100 (admin access, WAN address,
-  VLAN interfaces with `.1` gateways, DHCP/DNS, firewall rules); the VM
-  hardware and NICs are now managed by OpenTofu.
+- OPNsense VM placement/sizing and configuration (WAN NIC on `vmbr0`, VLAN
+  trunk on `vmbr1`, VLAN interfaces with `.1` gateways, DHCP/DNS, firewall
+  rules).
 - Which physical NIC and switch port trunk the VLANs (currently `vmbr1` is a
   virtual bridge only), and how the Proxmox host's management/default route
   moves behind OPNsense on the Management VLAN.

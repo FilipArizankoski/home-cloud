@@ -38,11 +38,10 @@ configuration, application deployment, orchestration API, customer portal).
 - **`environments/lab`** is the root module for the lab. It configures the
   provider, pins versions, keeps the (local) state, and calls the module once.
 - **`environments/lab-network`** is the root module for the lab's Proxmox
-  network: it manages the VLAN-aware internal bridge `vmbr1`, the Proxmox host
-  VLAN interfaces `vmbr1.10` / `vmbr1.40`, and the OPNsense VM 100 (see
+  network: it manages the VLAN-aware internal bridge `vmbr1` and the Proxmox
+  host VLAN interfaces `vmbr1.10` / `vmbr1.40` (see
   [docs/architecture/network.md](docs/architecture/network.md) and
-  [ADR 0004](docs/decisions/0004-proxmox-network-in-opentofu.md),
-  [ADR 0005](docs/decisions/0005-opnsense-vm-in-opentofu.md)).
+  [ADR 0004](docs/decisions/0004-proxmox-network-in-opentofu.md)).
 - **Provider:** [`bpg/proxmox`](https://search.opentofu.org/provider/bpg/proxmox/latest)
   `~> 0.126.0`, resource `proxmox_virtual_environment_vm`.
 - **Engine:** OpenTofu `>= 1.10.0` (validated with 1.13.9).
@@ -64,8 +63,7 @@ plus the decision records in [docs/decisions/](docs/decisions/).
 │       ├── 0001-opentofu-and-bpg-proxmox-provider.md
 │       ├── 0002-local-state-for-lab.md
 │       ├── 0003-infrastructure-safety-guardrails.md
-│       ├── 0004-proxmox-network-in-opentofu.md
-│       └── 0005-opnsense-vm-in-opentofu.md
+│       └── 0004-proxmox-network-in-opentofu.md
 ├── environments/
 │   ├── lab/
 │   │   ├── versions.tf                # OpenTofu + provider version pins
@@ -78,7 +76,6 @@ plus the decision records in [docs/decisions/](docs/decisions/).
 │   └── lab-network/
 │       ├── versions.tf / providers.tf / variables.tf
 │       ├── main.tf                    # VLAN-aware vmbr1 + host VLAN interfaces
-│       ├── opnsense.tf                # OPNsense VM 100 (ISO install, VLAN trunk)
 │       ├── outputs.tf
 │       ├── terraform.tfvars.example
 │       └── .terraform.lock.hcl
@@ -326,18 +323,13 @@ reviewed apply.
 
 ## Lab network (VLAN bridge and host VLAN interfaces)
 
-`environments/lab-network` manages the internal VLAN-aware bridge `vmbr1`, the
-Proxmox host VLAN interfaces `vmbr1.10` (`10.10.10.254/24`, Management) and
-`vmbr1.40` (`10.10.40.254/24`, Storage), and the OPNsense VM 100
-(2 vCPU, 4 GB RAM, 40 GB disk, `local:iso/OPNsense-26.7-dvd-amd64.iso`
-attached; `net0` WAN on `vmbr0`, `net1` trunk on `vmbr1` carrying VLANs
-10-60). It imports the existing `vmbr1` into state on the first apply and needs
-the `OpenTofuNetwork` token role. OPNsense OS installation and configuration
-are still manual; the VM is created stopped with the installer ISO attached.
-The ISO must exist in `local` ISO storage before applying. Details:
+`environments/lab-network` manages the internal VLAN-aware bridge `vmbr1` and
+the Proxmox host VLAN interfaces `vmbr1.10` (`10.10.10.254/24`, Management) and
+`vmbr1.40` (`10.10.40.254/24`, Storage). It imports the existing `vmbr1` into
+state on the first apply and needs the `OpenTofuNetwork` token role. The
+OPNsense VM is not provisioned yet. Details:
 [docs/architecture/network.md](docs/architecture/network.md) and
-[ADR 0004](docs/decisions/0004-proxmox-network-in-opentofu.md) /
-[ADR 0005](docs/decisions/0005-opnsense-vm-in-opentofu.md).
+[ADR 0004](docs/decisions/0004-proxmox-network-in-opentofu.md).
 
 ```bash
 cd environments/lab-network
@@ -384,9 +376,7 @@ Details in [ADR 0003](docs/decisions/0003-infrastructure-safety-guardrails.md).
 6. Network changes in `environments/lab-network` reload the node's network
    configuration and can briefly interrupt connectivity. Keep root/console
    access, back up `/etc/network/interfaces`, and leave `vmbr0` (uplink/current
-   host management) unmanaged in this phase. That environment also manages the
-   OPNsense VM 100, which has `protection = true` in Proxmox (clear it in a
-   reviewed plan before any destroy/recreate).
+   host management) unmanaged in this phase.
 
 ## Testing and validation
 
