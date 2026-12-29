@@ -26,9 +26,11 @@ application, storage, LLM and bots VLANs) is documented in
   provider, pins versions, holds the state, and turns environment variables into
   module inputs.
 - **Network environment (`environments/lab-network`)** manages the internal
-  VLAN-aware bridge `vmbr1` and the Proxmox host VLAN interfaces `vmbr1.10` /
-  `vmbr1.40` (see [network.md](network.md) and
-  [ADR 0004](../decisions/0004-proxmox-network-in-opentofu.md)).
+  VLAN-aware bridge `vmbr1`, the Proxmox host VLAN interfaces `vmbr1.10` /
+  `vmbr1.40` and the OPNsense VM 100 (2 vCPU, 4 GB RAM, 40 GB disk; WAN on
+  `vmbr0`, all VLANs on an `vmbr1` trunk) (see [network.md](network.md),
+  [ADR 0004](../decisions/0004-proxmox-network-in-opentofu.md) and
+  [ADR 0005](../decisions/0005-opnsense-vm-in-opentofu.md)).
 - **Existing infrastructure** (nodes, the uplink bridge `vmbr0`, storage,
   templates, pools) is only read, never managed, except the internal VLAN
   bridge and host VLAN interfaces managed by `environments/lab-network`.
