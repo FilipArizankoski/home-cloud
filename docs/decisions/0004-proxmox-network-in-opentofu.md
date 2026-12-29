@@ -1,6 +1,6 @@
 # ADR 0004: Proxmox VLAN bridge and host VLAN interfaces in OpenTofu
 
-- Status: Accepted
+- Status: Accepted (OPNsense VM part superseded in part by ADR 0005)
 - Date: 2026-12-28
 
 ## Context
