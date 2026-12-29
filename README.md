@@ -37,6 +37,11 @@ configuration, application deployment, orchestration API, customer portal).
   checks and no provider or environment configuration.
 - **`environments/lab`** is the root module for the lab. It configures the
   provider, pins versions, keeps the (local) state, and calls the module once.
+- **`environments/lab-network`** is the root module for the lab's Proxmox
+  network: it manages the VLAN-aware internal bridge `vmbr1` and the Proxmox
+  host VLAN interfaces `vmbr1.10` / `vmbr1.40` (see
+  [docs/architecture/network.md](docs/architecture/network.md) and
+  [ADR 0004](docs/decisions/0004-proxmox-network-in-opentofu.md)).
 - **Provider:** [`bpg/proxmox`](https://search.opentofu.org/provider/bpg/proxmox/latest)
   `~> 0.126.0`, resource `proxmox_virtual_environment_vm`.
 - **Engine:** OpenTofu `>= 1.10.0` (validated with 1.13.9).
@@ -57,16 +62,23 @@ plus the decision records in [docs/decisions/](docs/decisions/).
 │   └── decisions/
 │       ├── 0001-opentofu-and-bpg-proxmox-provider.md
 │       ├── 0002-local-state-for-lab.md
-│       └── 0003-infrastructure-safety-guardrails.md
+│       ├── 0003-infrastructure-safety-guardrails.md
+│       └── 0004-proxmox-network-in-opentofu.md
 ├── environments/
-│   └── lab/
-│       ├── versions.tf                # OpenTofu + provider version pins
-│       ├── providers.tf               # endpoint/TLS; token from env var
-│       ├── variables.tf
-│       ├── main.tf                    # calls modules/proxmox-vm
+│   ├── lab/
+│   │   ├── versions.tf                # OpenTofu + provider version pins
+│   │   ├── providers.tf               # endpoint/TLS; token from env var
+│   │   ├── variables.tf
+│   │   ├── main.tf                    # calls modules/proxmox-vm
+│   │   ├── outputs.tf
+│   │   ├── terraform.tfvars.example   # copy to terraform.tfvars (git-ignored)
+│   │   └── .terraform.lock.hcl        # provider checksums (commit this)
+│   └── lab-network/
+│       ├── versions.tf / providers.tf / variables.tf
+│       ├── main.tf                    # VLAN-aware vmbr1 + host VLAN interfaces
 │       ├── outputs.tf
-│       ├── terraform.tfvars.example   # copy to terraform.tfvars (git-ignored)
-│       └── .terraform.lock.hcl        # provider checksums (commit this)
+│       ├── terraform.tfvars.example
+│       └── .terraform.lock.hcl
 └── modules/
     └── proxmox-vm/
         ├── versions.tf
@@ -113,10 +125,13 @@ setup isn't automated on purpose.
 | `SDN.Use` | Attach the NIC to the bridge (`/sdn/zones/localnetwork/<bridge>`) |
 | `Sys.Audit` | Read node status |
 | `Pool.Audit` | Read pool membership (pool-scoped setup) |
+| `Sys.Modify` (only through `OpenTofuNetwork` on `/nodes/<NODE>`) | Manage the node's bridges/VLAN interfaces (`environments/lab-network`) |
 
-The role leaves out `Sys.Modify`, `Permissions.Modify`, `Datastore.Allocate`,
-`SDN.Allocate`, `User.Modify` and `Realm.*`. The token can't change the host,
-storage, networks or users. This list comes from the Proxmox privilege
+The `OpenTofuLab` role leaves out `Sys.Modify`, `Permissions.Modify`,
+`Datastore.Allocate`, `SDN.Allocate`, `User.Modify` and `Realm.*`. The token
+can't change the host, storage, networks or users. For `environments/lab-network`
+only, a separate `OpenTofuNetwork` role grants `Sys.Modify` scoped to
+`/nodes/<NODE>` (not on `/`). This list comes from the Proxmox privilege
 documentation and the provider documentation. It **hasn't yet been tested
 against your cluster**: if an operation fails with `403 Permission check failed`,
 the error names the missing privilege and path.
@@ -137,6 +152,11 @@ pveum acl modify / --users opentofu@pve --roles OpenTofuLab
 # (the effective rights are the intersection of the user's and the token's ACLs)
 pveum user token add opentofu@pve lab --privsep 1 --comment "environments/lab"
 pveum acl modify / --tokens 'opentofu@pve!lab' --roles OpenTofuLab
+
+# Network environment (environments/lab-network): Sys.Modify scoped to the node
+pveum role add OpenTofuNetwork -privs "Sys.Modify"
+pveum acl modify /nodes/<NODE> --users opentofu@pve --roles OpenTofuNetwork
+pveum acl modify /nodes/<NODE> --tokens 'opentofu@pve!lab' --roles OpenTofuNetwork
 ```
 
 `token add` prints the secret **once**. Store it in a password manager.
@@ -158,6 +178,11 @@ pveum acl modify /storage/<DATASTORE_ID>           --tokens 'opentofu@pve!lab' -
 pveum acl modify /sdn/zones/localnetwork/<BRIDGE>  --tokens 'opentofu@pve!lab' --roles PVESDNUser
 pveum acl modify /nodes/<NODE>                     --tokens 'opentofu@pve!lab' --roles PVEAuditor
 # grant the same ACLs to the user (--users opentofu@pve), then remove the ACLs on '/'
+
+# Network environment: Sys.Modify on the node only, not on '/'
+pveum role add OpenTofuNetwork -privs "Sys.Modify"
+pveum acl modify /nodes/<NODE>        --users opentofu@pve --roles OpenTofuNetwork
+pveum acl modify /nodes/<NODE>        --tokens 'opentofu@pve!lab' --roles OpenTofuNetwork
 ```
 
 Then set `pool_id = "opentofu-lab"` in `terraform.tfvars`. With this setup the
@@ -296,6 +321,30 @@ Never use `tofu destroy -auto-approve`. If a VM has `protection = true`,
 Proxmox refuses deletion until protection is turned off with a separate,
 reviewed apply.
 
+## Lab network (VLAN bridge and host VLAN interfaces)
+
+`environments/lab-network` manages the internal VLAN-aware bridge `vmbr1` and
+the Proxmox host VLAN interfaces `vmbr1.10` (`10.10.10.254/24`, Management) and
+`vmbr1.40` (`10.10.40.254/24`, Storage). It imports the existing `vmbr1` into
+state on the first apply and needs the `OpenTofuNetwork` token role. The
+OPNsense VM (VM 100) is not managed by OpenTofu. Details:
+[docs/architecture/network.md](docs/architecture/network.md) and
+[ADR 0004](docs/decisions/0004-proxmox-network-in-opentofu.md).
+
+```bash
+cd environments/lab-network
+cp terraform.tfvars.example terraform.tfvars   # git-ignored
+$EDITOR terraform.tfvars
+export PROXMOX_VE_API_TOKEN='opentofu@pve!lab=<secret>'   # or run `lab`
+tofu init
+tofu validate
+tofu plan -out=lab-network.tfplan
+tofu show lab-network.tfplan
+# first apply: 1 to import (vmbr1), 2 to add, 1 to change, 0 to destroy
+tofu apply lab-network.tfplan
+rm lab-network.tfplan
+```
+
 ## State
 
 - **Where:** `environments/lab/terraform.tfstate` (plus `.backup`) on the
@@ -324,6 +373,10 @@ Details in [ADR 0003](docs/decisions/0003-infrastructure-safety-guardrails.md).
 4. Changing `vm_id`, `node_name` or the template settings may **replace**
    (destroy and recreate) the VM. Read the plan.
 5. No scripts, CI jobs or Makefiles in this repository run `apply` or `destroy`.
+6. Network changes in `environments/lab-network` reload the node's network
+   configuration and can briefly interrupt connectivity. Keep root/console
+   access, back up `/etc/network/interfaces`, and leave `vmbr0` (uplink/current
+   host management) unmanaged in this phase.
 
 ## Testing and validation
 
@@ -333,6 +386,9 @@ tofu fmt -check -recursive
 
 # Lab environment
 cd environments/lab && tofu init && tofu validate
+
+# Lab network environment
+cd environments/lab-network && tofu init && tofu validate
 
 # Module tests: offline, mocked provider, never contacts Proxmox
 cd modules/proxmox-vm && tofu init && tofu test
