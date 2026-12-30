@@ -1,9 +1,8 @@
-# BerlinITServices: Proxmox infrastructure automation
+# Home-Cloud: Proxmox infrastructure automation
 
-Infrastructure as code for **BerlinITServices**, a European sovereign IT
-infrastructure platform. This repository holds the OpenTofu automation for
-Proxmox VE. It is the foundation for the later phases (Ansible guest
-configuration, application deployment, orchestration API, customer portal).
+This repository automates the home cloud infrastructure with OpenTofu for
+Proxmox VE. It is the foundation for later phases (Ansible guest configuration,
+application deployment, orchestration API, customer portal).
 
 > **Current milestone:** clone **one** test VM from an existing Debian cloud-init
 > template on an existing Proxmox VE node. Nothing else is created or changed.
@@ -145,7 +144,7 @@ pveum role add OpenTofuLab -privs "VM.Allocate VM.Clone VM.Audit VM.PowerMgmt \
   VM.Config.Cloudinit VM.Config.Options VM.Config.HWType VM.GuestAgent.Audit \
   Datastore.AllocateSpace Datastore.Audit SDN.Use Sys.Audit Pool.Audit"
 
-pveum user add opentofu@pve --comment "OpenTofu automation (BerlinITServices)"
+pveum user add opentofu@pve --comment "OpenTofu automation (Home-Cloud)"
 pveum acl modify / --users opentofu@pve --roles OpenTofuLab
 
 # privsep=1: the token has only the ACLs granted to the token itself
