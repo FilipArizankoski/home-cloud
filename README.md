@@ -1,6 +1,6 @@
 # Home-Cloud: Proxmox infrastructure automation
 
-This repository automates the home cloud infrastructure with OpenTofu for
+This repository automates the Home-Cloud infrastructure with OpenTofu for
 Proxmox VE. It is the foundation for later phases (Ansible guest configuration,
 application deployment, orchestration API, customer portal).
 
